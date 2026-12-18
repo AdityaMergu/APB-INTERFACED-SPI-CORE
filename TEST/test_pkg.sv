@@ -4,9 +4,7 @@
 package test_pkg;
 	import uvm_pkg::*;
 	`include "uvm_macros.svh"
-	
-	`include "RAL_register.sv"
-	`include "RAL_register_block.sv"
+
 	`include "APB_xtn.sv"
 	`include "SPI_xtn.sv"
 	`include "APB_agent_config.sv"
@@ -24,6 +22,8 @@ package test_pkg;
 	`include "SPI_monitor.sv"
 	`include "SPI_agent.sv"
 	`include "SPI_agent_top.sv"
+	`include "virtual_sequencer.sv"
+	`include "virtual_sequence.sv"
 	`include "core_sb.sv"
 	`include "env.sv"
 	`include "test.sv"
