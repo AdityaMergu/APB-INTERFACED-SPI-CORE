@@ -1,4 +1,4 @@
-#Makefile for UVM Testbench
+#Makefile for UVM Testbench 
 
 # SIMULATOR = Questa for Mentor's Questasim
 # SIMULATOR = VCS for Synopsys's VCS
@@ -10,7 +10,7 @@ FSDB_PATH=/home/cad/eda/SYNOPSYS/VERDI_2022/verdi/T-2022.06-SP1/share/PLI/VCS/LI
 RTL= ../RTL/*
 work= work #library name
 SVTB1= ../TB/top.sv
-INC = +incdir+../TB +incdir+../TEST +incdir+../APB_MASTER_AGENT +incdir+../SPI_SLAVE_AGENT +incdir+../RAL_layer
+INC = +incdir+../TB +incdir+../TEST +incdir+../APB_MASTER_AGENT +incdir+../SPI_SLAVE_AGENT 
 SVTB2 = ../TEST/test_pkg.sv
 VSIMOPT= -vopt -voptargs=+acc 
 VSIMCOV= -coverage -sva 
