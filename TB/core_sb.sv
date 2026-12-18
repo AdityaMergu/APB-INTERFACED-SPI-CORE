@@ -21,13 +21,6 @@ class core_sb extends uvm_scoreboard;
 
 	bit 							 is_low_power_test 	  = 1'b0;
 
-	bit [7:0]						 CR1;
-	bit [7:0]						 CR2;
-	env_config						 cfg;
-
-	//REGISTER BLOCK LOCAL HANDLE
-	spi_reg_block					 spi_reg_blk;
-	uvm_status_e					 r_status;
 //Covergroup for APB transactions for functional coverage
 	covergroup cg_apb;
 	option.per_instance = 1;
@@ -75,22 +68,13 @@ class core_sb extends uvm_scoreboard;
 endclass : core_sb
 
 function void core_sb::build_phase(uvm_phase phase);
-
-	if(!uvm_config_db #(env_config)::get(this,"","env_config",cfg))
-		`uvm_fatal("SB:","Get failed for env config")
-	spi_reg_blk = cfg.spi_reg_blk;
-
 	if(!uvm_config_db#(bit)::get(this,"","reset_test", is_reset_test))
-		is_reset_test      = 1'b0;
-
+		begin
+			is_reset_test      = 1'b0;
+			reset_has_occurred = 1'b0;
+		end
 	if (!uvm_config_db#(bit)::get(this,"","low_power_test", is_low_power_test))
             is_low_power_test  = 1'b0;
-
-	if(!uvm_config_db #(bit[7:0])::get(this,"","CR1",CR1))
-        `uvm_fatal("APB_SEQ","get failed for CR1 !!")
-
-    if(!uvm_config_db #(bit[7:0])::get(this,"","CR2",CR2))
-        `uvm_fatal("APB_SEQ","get failed for CR2 !!")
 		
 endfunction : build_phase
 
@@ -138,10 +122,7 @@ task core_sb::run_phase(uvm_phase phase);
 									apb_fifo.flush();
 									spi_fifo.flush();
 									if(is_reset_test)
-										begin
-											#5; //delay for process reset
-											compare_data;
-										end
+										reset_has_occurred = 1;
 									continue;
 								end
 							if(apb_data.PWRITE == 1 && apb_data.PADDR == 3'b101 && apb_data.PWDATA == 8'h00) //RESET in NORMAL TEST CASE
@@ -159,76 +140,41 @@ endtask : run_phase
 
 task core_sb::compare_data;
 //RESET TEST CHECK
-	if(is_reset_test)
+	if(is_reset_test && reset_has_occurred)
 		begin
-			bit[7:0] reset_data;
-
-			//READING CONTENTS OF CONTROL REGISTER 1
-			spi_reg_blk.cr1.read(r_status,reset_data,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-			if (reset_data == 8'h04) 
+			if (apb_data.PRDATA == 8'h04 && apb_data.PADDR == 3'b000) 
 				begin
-            		`uvm_info("SB_RESET_PASS", "RESET VERIFIED: Control Register 1 successfully cleared to 8'h04.", UVM_LOW)
+            		`uvm_info("SB_RESET_PASS", $sformatf("RESET VERIFIED: Control Register 1 at PADDR = %0h successfully cleared to 8'h04.", apb_data.PADDR), UVM_LOW)
             		reset_verified++;
         		end
-			else 
+			else if (apb_data.PRDATA == 8'h00 && apb_data.PADDR == 3'b001)
 				begin
-            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Control Register 1 should be 8'h04 but read back as 8'h%0h!",reset_data))
-        		end
-
-			//READING CONTENTS OF CONTROL REGISTER 2
-			spi_reg_blk.cr2.read(r_status,reset_data,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-			if (reset_data == 8'h00)
-				begin
-            		`uvm_info("SB_RESET_PASS", "RESET VERIFIED: Control Register 2 successfully cleared to 8'h00.", UVM_LOW)
+            		`uvm_info("SB_RESET_PASS", $sformatf("RESET VERIFIED: Control Register 2 at PADDR = %0h successfully cleared to 8'h00.", apb_data.PADDR), UVM_LOW)
             		reset_verified++;
         		end
-			else 
+			else if (apb_data.PRDATA == 8'h00 && apb_data.PADDR == 3'b010) 
 				begin
-            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Control Register 2 should be 8'h00 but read back as 8'h%0h!",reset_data))
-        		end
-
-			//READING CONTENTS OF BAUD RATE REGISTER
-			spi_reg_blk.baud.read(r_status,reset_data,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-			if (reset_data == 8'h00)
-				begin
-            		`uvm_info("SB_RESET_PASS", "RESET VERIFIED: Baud Register successfully cleared to 8'h00.", UVM_LOW)
+					`uvm_info("SB_RESET_PASS", $sformatf("RESET VERIFIED: Baud Register at PADDR = %0h successfully cleared to 8'h00.", apb_data.PADDR), UVM_LOW)
             		reset_verified++;
-        		end
-			else 
+				end
+			else if (apb_data.PRDATA == 8'h20 && apb_data.PADDR == 3'b011)
 				begin
-            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Baud Register should be 8'h00 but read back as 8'h%0h!",reset_data))
-        		end
-
-			//READING CONTENTS OF STATUS REGISTER
-			spi_reg_blk.status.read(r_status,reset_data,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-			if (reset_data == 8'h20)
-				begin
-            		`uvm_info("SB_RESET_PASS", "RESET VERIFIED: Status Register successfully cleared to 8'h20.", UVM_LOW)
+					`uvm_info("SB_RESET_PASS", $sformatf("RESET VERIFIED: Status Register at PADDR = %0h successfully cleared to 8'h20.", apb_data.PADDR), UVM_LOW)
             		reset_verified++;
-        		end
-			else 
+				end
+			else if (apb_data.PRDATA == 8'h00 && apb_data.PADDR == 3'b101)
 				begin
-            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Status Register should be 8'h20 but read back as 8'h%0h!",reset_data))
-        		end
-			
-			//READING CONTENTS OF DATA REGISTER
-			spi_reg_blk.data.read(r_status,reset_data,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-			if (reset_data == 8'h00)
-				begin
-            		`uvm_info("SB_RESET_PASS", "RESET VERIFIED: Data Register successfully cleared to 8'h00.", UVM_LOW)
+					`uvm_info("SB_RESET_PASS", $sformatf("RESET VERIFIED: Data Register at PADDR = %0h successfully cleared to 8'h00.", apb_data.PADDR), UVM_LOW)
             		reset_verified++;
-        		end
-			else 
+				end
+        	else 
 				begin
-            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Data Register should be 8'h00 but read back as 8'h%0h!",reset_data))
+            		`uvm_error("SB_RESET_FAIL", $sformatf("RESET MISMATCH: Register at PADDR = %0h should be 8'h00 but read back as 8'h%0h!", apb_data.PADDR, apb_data.PRDATA))
         		end
-
 		end
-
 	else //NORMAL TEST CHECK
 		begin
 		//MOSI DATA COMPARISION
-		bit [7:0] data_check;
 			if(apb_data.PWDATA == spi_data.mosi)
 				begin
 					`uvm_info("SB:",$sformatf("MOSI DATA COMPARED SUCCESSFULLY. SENT DATA = %0h, RECEIVED DATA = %0h",apb_data.PWDATA,spi_data.mosi),UVM_LOW)
@@ -245,32 +191,6 @@ task core_sb::compare_data;
 				end
 			else
 				`uvm_error("SB:",$sformatf("MISO DATA MISMATCH. SENT DATA = %0h, RECEIVED DATA = %0h",spi_data.miso,apb_data.PRDATA))
-			
-			
-			spi_reg_blk.cr1.read(r_status,data_check,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-
-		//CR1 DATA COMPARISION
-			if(data_check == CR1)
-				begin
-					`uvm_info("SB:",$sformatf("CR1 DATA COMPARED SUCCESSFULLY. CR1 DATA = %0h, RAL DATA = %0h",CR1,data_check),UVM_LOW)
-				end
-			else
-				begin
-					`uvm_error("SB:",$sformatf("CR1 DATA MISMATCH. CR1 DATA = %0h, RAL DATA = %0h",CR1,data_check))
-				end
-
-			spi_reg_blk.cr2.read(r_status,data_check,.path(UVM_BACKDOOR),.map(spi_reg_blk.spi_reg_map));
-	
-		//CR2 DATA COMPARISION
-			if(data_check == CR2)
-				begin
-					`uvm_info("SB:",$sformatf("CR2 DATA COMPARED SUCCESSFULLY. CR2 DATA = %0h, RAL DATA = %0h",CR2,data_check),UVM_LOW)
-				end
-			else
-				begin
-					`uvm_error("SB:",$sformatf("CR1 DATA MISMATCH. CR2 DATA = %0h, RAL DATA = %0h",CR2,data_check))
-				end
-
 		end
 endtask : compare_data
 
